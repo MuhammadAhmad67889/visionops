@@ -1,0 +1,11 @@
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: visionops-mediamtx
+    restart: unless-stopped
+    ports:
+      - "8554:8554"   # RTSP ingest
+      - "8888:8888"   # HLS playback for the browser
+      - "8889:8889"   # WebRTC playback (optional)
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro

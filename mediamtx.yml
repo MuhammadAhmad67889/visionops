@@ -1,0 +1,20 @@
+# MediaMTX local gateway: camera RTSP in, browser HLS out.
+# Run: docker compose up mediamtx   (see docs/rtsp.md)
+# A camera (or ffmpeg test publisher) pushes to rtsp://localhost:8554/cam1
+# The browser then plays http://localhost:8888/cam1/index.m3u8 and
+# VisionOps runs detection on those frames. Nothing here is exposed
+# beyond this machine by default; do not port-forward without auth/TLS.
+logLevel: info
+rtspAddress: :8554
+hls: true
+hlsAddress: :8888
+hlsAllowOrigin: '*'
+hlsVariant: lowLatency
+webrtc: true
+webrtcAddress: :8889
+api: false
+paths:
+  cam1:
+    # Any publisher may push to cam1 locally. For a real camera that
+    # cannot push, use source: rtsp://user:pass@camera-ip/stream
+    # and keep credentials in a local, uncommitted copy of this file.
