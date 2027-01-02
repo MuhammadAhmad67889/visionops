@@ -71,7 +71,7 @@ label.btn2{display:inline-block}
    <button class="btn2" id="sampleBtn">Sample image</button>
    <label class="btn2">Upload image/video <input id="file" type="file" accept="image/*,video/*" class="hidden"></label>
    <button class="btn2" id="stopBtn">Stop</button>
-   <label class="text-sm">Confidence ≥ <input id="thr" type="number" min="0.1" max="0.95" step="0.05" value="0.5" style="width:76px"></label>
+   <label class="text-sm">Confidence ≥ <input id="thr" type="number" min="0.1" max="0.95" step="0.05" value="0.35" style="width:76px"></label>
    <label class="text-sm">Rule class
      <select id="ruleClass"><option>person</option><option>cat</option><option>dog</option><option>car</option><option>bicycle</option></select></label>
    <label class="text-sm"><input type="checkbox" id="zoneOn" checked> centre zone rule</label>
@@ -81,7 +81,8 @@ label.btn2{display:inline-block}
    <button class="btn2" id="hlsBtn">Play stream</button>
    <span class="text-xs" style="color:#93a7c2">RTSP camera? Run MediaMTX (docs/rtsp.md), paste its HLS URL. Drag on the video to redraw the zone.</span>
   </div>
-  <p id="msg" class="text-sm mt-3" aria-live="polite">Load the model first (downloads COCO-SSD weights from Google storage, ~5 MB). Confidence is a model score, not a calibrated probability.</p>
+  <p id="msg" class="text-sm mt-3" aria-live="polite" style="font-weight:600">Loading detector automatically… first load downloads ~5 MB, can take 10–30 s on mobile data. Wait for “Model ready”, then tap Sample or Start webcam.</p>
+  <p id="inapp" class="text-sm mt-2 hidden" style="color:#fbbf24">You opened this inside an app browser (WhatsApp/Facebook), which often blocks the camera. For webcam, open this page in Chrome or Safari. Sample and upload should still work here.</p>
   <div class="relative mt-4" style="background:#05090f;border-radius:12px;overflow:hidden">
    <video id="video" playsinline muted class="w-full hidden"></video>
    <img id="img" alt="Detection source" class="w-full hidden" crossorigin="anonymous">
@@ -133,7 +134,8 @@ label.btn2{display:inline-block}
 <script>
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let model=null,running=false,stream=null,sourceName="none";
+let model=null,modelPromise=null,running=false,loopGen=0,stream=null,sourceName="none";
+if(/WhatsApp|FBAN|FBAV|Instagram/i.test(navigator.userAgent))$("inapp").classList.remove("hidden");
 const tracker=VisionTracker.createTracker();
 let zone={x:.3,y:.25,w:.4,h:.5};
 try{const saved=JSON.parse(localStorage.getItem("visionops-zone"));if(saved&&saved.w>0)zone=saved}catch(e){}
@@ -142,20 +144,36 @@ let currentUser=null;
 function msg(t){$("msg").textContent=t}
 async function loadModel(){
  if(model)return model;
- $("status").textContent="Loading model…";
- if(!window.cocoSsd)throw new Error("detector library still loading or blocked — check connection and retry");
- model=await cocoSsd.load({base:"mobilenet_v2"});
- $("status").textContent="Model ready (browser)";
- msg("Model ready. Choose a source.");
- return model;
+ if(modelPromise)return modelPromise;
+ modelPromise=(async()=>{
+  $("status").textContent="Loading model…";
+  // Library scripts load after this script; on a phone the tap can beat the CDN.
+  for(let i=0;i<120&&!window.cocoSsd;i++)await new Promise(r=>setTimeout(r,500));
+  if(!window.cocoSsd)throw new Error("detector library did not arrive (CDN blocked or very slow). Reload on Wi-Fi, or open in Chrome/Safari.");
+  try{await tf.setBackend("webgl");await tf.ready()}catch(e){await tf.setBackend("cpu");await tf.ready()}
+  msg("Downloading model weights (~5 MB)…");
+  model=await cocoSsd.load({base:"mobilenet_v2"});
+  // Warm up so the first real frame is not the slow/failed one.
+  const warm=document.createElement("canvas");warm.width=warm.height=64;
+  try{await model.detect(warm)}catch(e){await tf.setBackend("cpu");await tf.ready();await model.detect(warm)}
+  $("status").textContent="Model ready ("+tf.getBackend()+")";
+  msg("Model ready. Tap Sample image, Start webcam, or upload a photo/video.");
+  return model;
+ })();
+ try{return await modelPromise}catch(e){modelPromise=null;$("status").textContent="Model failed";throw e}
 }
 $("loadBtn").onclick=()=>loadModel().catch(e=>msg("Model failed to load: "+e.message));
 function show(el){$("video").classList.add("hidden");$("img").classList.add("hidden");$("empty").classList.add("hidden");el.classList.remove("hidden")}
 async function detectOnce(el){
+ const W0=el.videoWidth||el.naturalWidth,H0=el.videoHeight||el.naturalHeight;
+ if(!W0||!H0)throw new Error("source has no frames yet");
  const t0=performance.now();
- const raw=await model.detect(el);
+ const raw=await model.detect(el,20,0.15);
  const lat=performance.now()-t0;
- const thr=parseFloat($("thr").value)||.5;
+ const thr=parseFloat($("thr").value)||.35;
+ if(raw.length&&!raw.some(d=>d.score>=thr))
+  msg("Detector sees "+raw[0].class+" at "+raw[0].score.toFixed(2)+", below your "+thr+" threshold — lower Confidence to show it.");
+ else if(!raw.length)msg("No object recognised in this frame. Move closer, add light, or lower Confidence.");
  const dets=raw.filter(d=>d.score>=thr).map(d=>({class:d.class,score:d.score,bbox:d.bbox}));
  const tracked=tracker.update(dets);
  const W=el.videoWidth||el.naturalWidth,H=el.videoHeight||el.naturalHeight;
@@ -192,26 +210,41 @@ async function maybeFire(dets,W,H){
  }
 }
 async function loop(el){
- running=true;
- while(running){try{await detectOnce(el)}catch(e){msg("Inference error: "+e.message);break}
+ const gen=++loopGen;running=true;let errors=0;
+ while(running&&gen===loopGen){
+  try{if(el.tagName==="VIDEO"&&(el.readyState<2||!el.videoWidth)){await new Promise(r=>setTimeout(r,150));continue}
+   await detectOnce(el);errors=0}
+  catch(e){if(++errors>5){msg("Inference stopped: "+e.message+" — tap Load model, then the source again.");break}
+   await new Promise(r=>setTimeout(r,400))}
   if(el.tagName==="IMG")break;
-  await new Promise(r=>requestAnimationFrame(r));}
+  await new Promise(r=>setTimeout(r,60));}
 }
-$("camBtn").onclick=async()=>{try{await loadModel();
- stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
- const v=$("video");v.srcObject=stream;await v.play();show(v);sourceName="webcam";tracker.reset();loop(v);
- msg("Webcam live. Frames stay in this browser.");}
- catch(e){msg("Camera unavailable: "+e.message)}};
-$("sampleBtn").onclick=async()=>{try{$("ruleClass").value="cat";await loadModel();const img=$("img");
- img.crossOrigin="anonymous";
- img.src="https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Cat03.jpg/960px-Cat03.jpg";
- await img.decode();show(img);sourceName="sample image";tracker.reset();loop(img)}
- catch(e){msg("Sample failed to load: "+e.message)}};
-$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;await loadModel();tracker.reset();
+$("camBtn").onclick=async()=>{try{msg("Starting camera…");await loadModel();
+ if(!navigator.mediaDevices?.getUserMedia)throw new Error("camera API unavailable in this browser — open in Chrome/Safari, not an app browser");
+ if(stream)stream.getTracks().forEach(t=>t.stop());
+ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:1280},height:{ideal:720}},audio:false});
+ const v=$("video");v.removeAttribute("src");v.srcObject=stream;show(v);await v.play();
+ sourceName="webcam";tracker.reset();loop(v);
+ msg("Webcam live. Point it at a person/object, good light, 1–2 m away. Frames stay in this browser.");}
+ catch(e){msg("Camera unavailable: "+e.message+" (allow camera permission, close other camera apps, use Chrome/Safari)")}};
+$("sampleBtn").onclick=async()=>{try{$("ruleClass").value="cat";msg("Loading sample…");await loadModel();const img=$("img");
+ // Same-origin copy first (reliable); Wikimedia only as fallback until it is uploaded.
+ const urls=["/static/sample.jpg","https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Cat03.jpg/960px-Cat03.jpg"];
+ let loaded=false;
+ for(const u of urls){try{img.crossOrigin="anonymous";img.src=u;await img.decode();loaded=true;break}catch(e){}}
+ if(!loaded)throw new Error("sample image could not be downloaded — check connection and retry");
+ show(img);sourceName="sample image";tracker.reset();await loop(img)}
+ catch(e){msg("Sample failed: "+e.message)}};
+$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ try{msg("Loading "+f.name+"…");await loadModel();tracker.reset();
  const url=URL.createObjectURL(f);sourceName=f.name;
- if(f.type.startsWith("video/")){const v=$("video");v.src=url;v.loop=true;await v.play();show(v);loop(v)}
- else{const img=$("img");img.src=url;await img.decode();show(img);loop(img)}};
-$("stopBtn").onclick=()=>{running=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$("status").textContent="Stopped"};
+ if(f.type.startsWith("video/")){const v=$("video");if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
+  v.srcObject=null;v.src=url;v.loop=true;v.muted=true;show(v);await v.play();loop(v)}
+ else{const img=$("img");img.removeAttribute("crossorigin");img.src=url;
+  try{await img.decode()}catch(err){throw new Error("this image format cannot be read by the browser (HEIC often fails) — upload a JPG/PNG screenshot instead")}
+  show(img);await loop(img)}}
+ catch(err){msg("Upload failed: "+err.message)}};
+$("stopBtn").onclick=()=>{running=false;loopGen++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$("status").textContent=model?"Model ready":"Stopped"};
 let eventsCache=[];
 async function loadEvents(){
  try{const qs=new URLSearchParams({q:$("evQ").value,status:$("evStatus").value,class:$("evClass").value});const r=await fetch("/api/events?"+qs);if(!r.ok)throw 0;
@@ -299,9 +332,10 @@ $("hlsBtn").onclick=async()=>{
  msg(model?"HLS stream live. Detection runs on these frames in your browser.":"HLS stream live, playing without detection (model unavailable).");if(!model)$("status").textContent="Model unavailable";
 };
 refreshMe();
-// Shared demo link: ?sample=1 loads the model and sample image straight away.
-if(new URLSearchParams(location.search).has("sample"))
-  window.addEventListener("load",()=>$("sampleBtn").click());
+// Auto-load the detector so the first tap works; ?sample=1 also runs the sample.
+loadModel().then(()=>{
+ if(new URLSearchParams(location.search).has("sample"))$("sampleBtn").click();
+}).catch(e=>msg("Model failed to load: "+e.message+" Tap Load model to retry."));
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.2/dist/coco-ssd.min.js"></script>

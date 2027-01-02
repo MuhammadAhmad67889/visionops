@@ -134,6 +134,12 @@ def application(environ, start_response):
         return send(start_response, "200 OK", (ROOT / "static/index.html").read_bytes(), "text/html; charset=utf-8")
     if path == "/static/tracker.js":
         return send(start_response, "200 OK", (ROOT / "static/tracker.js").read_bytes(), "text/javascript")
+    if path == "/static/sample.jpg":
+        sample = ROOT / "static" / "sample.jpg"
+        if not sample.exists():
+            return send(start_response, "404 Not Found", {"error": "sample not bundled"})
+        return send(start_response, "200 OK", sample.read_bytes(), "image/jpeg",
+                    extra=[("Cache-Control", "public, max-age=86400")])
     if path == "/favicon.svg":
         svg = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
                b'<rect width="64" height="64" rx="12" fill="#0b1220"/>'
