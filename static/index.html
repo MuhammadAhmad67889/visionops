@@ -40,7 +40,10 @@ label.btn2{display:inline-block}
  <p class="text-sm" style="color:#93a7c2">Detection workspace<br><span class="badge">demo workspace</span></p>
  <nav class="mt-6 space-y-1" aria-label="Main">
   <a href="#monitor" class="on">Live monitor</a><a href="#events">Events &amp; incidents</a>
-  <a href="#analytics">Analytics</a><a href="#model">Model</a><a href="#limits">What is not built</a>
+  <a href="#cameras">Cameras &amp; rules</a><a href="#analytics">Analytics</a>
+  <a href="#team">Team</a><a href="#integrations">Webhooks &amp; API keys</a>
+  <a href="#billing">Billing &amp; settings</a><a href="#audit">Audit log</a>
+  <a href="#model">Model</a><a href="#limits">Honest limits</a>
  </nav>
  <p class="text-xs mt-8" style="color:#93a7c2">Model runs in your browser. Video is not uploaded or stored. Events you trigger are saved by the API per workspace. On the hosted demo, data resets when the server restarts.</p>
 </aside>
@@ -61,7 +64,17 @@ label.btn2{display:inline-block}
    <button class="btn2" id="registerBtn">Create account</button>
    <button class="btn2" id="logoutBtn">Sign out</button>
   </div>
-  <p class="text-sm mt-2" style="color:#93a7c2">Events belong to your account. Demo: demo@visionops.local / demo1234 (shared account, hosted data resets). Detection works signed out; saving events needs sign-in.</p>
+  <p class="text-sm mt-2" style="color:#93a7c2">Events belong to your workspace. Demo: demo@visionops.local / demo1234 (shared account, hosted data resets). Detection works signed out; saving events needs sign-in.</p>
+  <div class="flex flex-wrap gap-2 items-center mt-3">
+   <label class="text-sm">Workspace <select id="wsSel"></select></label>
+   <input id="wsName" placeholder="new workspace name">
+   <button class="btn2" id="wsCreate">Create workspace</button>
+   <button class="btn2" id="resetBtn">Forgot password</button>
+   <input id="resetToken" placeholder="reset token" class="hidden">
+   <input id="resetPw" type="password" placeholder="new password" class="hidden">
+   <button class="btn2 hidden" id="resetDo">Set new password</button>
+  </div>
+  <p id="authMsg" class="text-sm mt-2" aria-live="polite"></p>
  </section>
 
  <section id="monitor" class="card mt-5">
@@ -75,6 +88,13 @@ label.btn2{display:inline-block}
    <label class="text-sm">Rule class
      <select id="ruleClass"><option>person</option><option>cat</option><option>dog</option><option>car</option><option>bicycle</option></select></label>
    <label class="text-sm"><input type="checkbox" id="zoneOn" checked> centre zone rule</label>
+   <label class="text-sm">Camera <select id="camSel"><option value="">(source name)</option></select></label>
+   <label class="text-sm">Saved rule <select id="ruleSel"><option value="">(manual)</option></select></label>
+  </div>
+  <div class="flex flex-wrap gap-2 items-center mt-3">
+   <button class="btn2" id="clipBtn">Record 10s clip</button>
+   <label class="text-sm"><input type="checkbox" id="autoClip"> auto-clip on event (browser download, never uploaded)</label>
+   <span id="clipList" class="text-sm"></span>
   </div>
   <div class="flex flex-wrap gap-2 items-center mt-3">
    <label class="text-sm">HLS stream URL <input id="hlsUrl" placeholder="http://localhost:8888/cam1/index.m3u8" style="min-width:320px"></label>
@@ -114,9 +134,65 @@ label.btn2{display:inline-block}
   <tbody id="eventRows"><tr><td colspan="8">No events yet.</td></tr></tbody></table></div>
  </section>
 
- <section id="analytics" class="card mt-5"><h2 class="text-xl font-bold">Analytics (this session)</h2>
-  <p class="text-sm" style="color:#93a7c2">Counted from actual frames processed here — not production KPIs.</p>
-  <div id="classCounts" class="mt-3 text-sm">No detections yet.</div></section>
+ <section id="cameras" class="card mt-5"><h2 class="text-xl font-bold">Cameras &amp; rules</h2>
+  <p class="text-sm" style="color:#93a7c2">Free plan: 3 cameras, 5 rules (enforced by the API). Pick a camera/rule above to use it in the monitor.</p>
+  <div class="flex flex-wrap gap-2 items-center mt-3">
+   <input id="camName" placeholder="camera name">
+   <select id="camType"><option>webcam</option><option>hls</option><option>upload</option><option>sample</option></select>
+   <input id="camUrl" placeholder="HLS URL (hls type)" style="min-width:240px">
+   <button class="btn2" id="camAdd">Add camera</button></div>
+  <div id="camList" class="mt-3 text-sm">Sign in to manage cameras.</div>
+  <div class="flex flex-wrap gap-2 items-center mt-4">
+   <input id="ruleName" placeholder="rule name">
+   <input id="ruleClassNew" placeholder="class e.g. person" style="width:140px">
+   <label class="text-sm">cooldown s <input id="ruleCooldown" type="number" value="10" min="0" style="width:70px"></label>
+   <button class="btn2" id="ruleAdd">Add rule (current zone)</button></div>
+  <div id="ruleList" class="mt-3 text-sm"></div></section>
+
+ <section id="analytics" class="card mt-5"><h2 class="text-xl font-bold">Analytics</h2>
+  <p class="text-sm" style="color:#93a7c2">Workspace events, last 7 days (server). Session frame counts below.</p>
+  <div id="serverAnalytics" class="mt-3 text-sm">Sign in to see workspace analytics.</div>
+  <h3 class="font-bold mt-4">This session</h3>
+  <div id="classCounts" class="mt-2 text-sm">No detections yet.</div></section>
+
+ <section id="team" class="card mt-5"><h2 class="text-xl font-bold">Team</h2>
+  <p class="text-sm" style="color:#93a7c2">Roles: owner &gt; admin (team, webhooks, keys, settings) &gt; operator (cameras, rules, events) &gt; viewer (read-only). Free plan: 5 members.</p>
+  <div class="flex flex-wrap gap-2 items-center mt-3">
+   <input id="memberEmail" type="email" placeholder="member email">
+   <select id="memberRole"><option>viewer</option><option>operator</option><option>admin</option></select>
+   <button class="btn2" id="memberAdd">Add / invite</button>
+   <input id="inviteToken" placeholder="invite token">
+   <button class="btn2" id="inviteAccept">Accept invite</button></div>
+  <p id="teamMsg" class="text-sm mt-2"></p>
+  <div id="memberList" class="mt-3 text-sm">Sign in to manage the team.</div></section>
+
+ <section id="integrations" class="card mt-5"><h2 class="text-xl font-bold">Webhooks &amp; API keys</h2>
+  <p class="text-sm" style="color:#93a7c2">Webhooks POST signed JSON on every event (<code>X-VisionOps-Signature: sha256=HMAC(body)</code>); private/loopback URLs are blocked. API keys act as operator via <code>X-API-Key</code>. Admin role needed. Free plan: 2 webhooks, 3 keys.</p>
+  <div class="flex flex-wrap gap-2 items-center mt-3">
+   <input id="hookUrl" placeholder="https://your-server.example/hook" style="min-width:300px">
+   <button class="btn2" id="hookAdd">Add webhook</button></div>
+  <div id="hookList" class="mt-3 text-sm">Sign in as admin.</div>
+  <div class="flex flex-wrap gap-2 items-center mt-4">
+   <input id="keyName" placeholder="key name e.g. edge-1">
+   <button class="btn2" id="keyAdd">Create API key</button></div>
+  <p id="keyMsg" class="text-sm mt-2" style="word-break:break-all"></p>
+  <div id="keyList" class="mt-3 text-sm"></div></section>
+
+ <section id="billing" class="card mt-5"><h2 class="text-xl font-bold">Billing &amp; settings</h2>
+  <div id="billingInfo" class="mt-2 text-sm">Sign in to see plan and usage.</div>
+  <div class="flex flex-wrap gap-2 items-center mt-3">
+   <button class="btn2" id="checkoutBtn">Upgrade (checkout paused)</button>
+   <label class="text-sm">Workspace name <input id="setName"></label>
+   <label class="text-sm">Retention days <input id="setRetention" type="number" min="1" max="365" style="width:80px"></label>
+   <button class="btn2" id="setSave">Save settings</button>
+   <button class="btn2" id="pruneBtn">Prune old events</button>
+   <a class="btn2" href="/api/export/events.csv" id="exportCsv">Export events CSV</a>
+   <a class="btn2" href="/api/export/events.json" id="exportJson">Export JSON</a></div>
+  <p id="billingMsg" class="text-sm mt-2"></p></section>
+
+ <section id="audit" class="card mt-5"><h2 class="text-xl font-bold">Audit log</h2>
+  <button class="btn2" id="auditRefresh">Refresh</button>
+  <div id="auditList" class="mt-3 text-sm">Sign in as admin.</div></section>
 
  <section id="model" class="card mt-5"><h2 class="text-xl font-bold">Model</h2>
   <ul class="text-sm space-y-1 mt-2">
@@ -126,8 +202,8 @@ label.btn2{display:inline-block}
    <li><b>Evaluation:</b> see <code>eval/results.md</code> in the repo — small fixed-image check with measured latency, not a COCO mAP claim.</li>
   </ul></section>
 
- <section id="limits" class="card mt-5"><h2 class="text-xl font-bold">What is not built</h2>
-  <p class="text-sm mt-2">Honest inventory: RTSP works only through the local MediaMTX gateway (HLS, seconds of latency, not runtime-verified on this VM — no Docker here); accounts are email/password with no verification or reset email; no billing, webhooks, recording beyond event thumbnails, edge agent, or face recognition. Production needs TLS, a real database, and GPU/storage decisions.</p>
+ <section id="limits" class="card mt-5"><h2 class="text-xl font-bold">Honest limits</h2>
+  <p class="text-sm mt-2">Built: workspaces with roles, cameras, saved rules, signed webhooks, API keys, browser clip recording (downloaded, never uploaded), analytics, audit log, export, retention settings, password-reset token flow. Not built / not claimed: billing is paused (free plan enforced, no payment taken); no email provider, so reset/invite links cannot be emailed on the hosted demo; RTSP only through the local MediaMTX gateway (HLS latency, not runtime-verified against a real camera); hosted storage is SQLite in /tmp and resets on cold starts; no edge agent, no WebRTC low-latency path, and no face recognition — track IDs are temporary, never identities. Production needs a real database, email provider, TLS domain, and GPU/storage decisions.</p>
   <p class="text-sm" style="color:#93a7c2">Sample image: cat photo from Wikimedia Commons.</p></section>
 </main></div>
 <script src="/static/tracker.js"></script>
@@ -140,7 +216,8 @@ const tracker=VisionTracker.createTracker();
 let zone={x:.3,y:.25,w:.4,h:.5};
 try{const saved=JSON.parse(localStorage.getItem("visionops-zone"));if(saved&&saved.w>0)zone=saved}catch(e){}
 let counts={},tracksSeen=new Set(),sessionEvents=0,lastFired={},frames=0,fpsT=performance.now();
-let currentUser=null;
+let currentUser=null,currentWs=localStorage.getItem("visionops-ws")||"",ruleCooldownS=10;
+function apiFetch(url,opts={}){opts.headers={...(opts.headers||{}),...(currentWs?{"X-Workspace":currentWs}:{})};return fetch(url,opts)}
 function msg(t){$("msg").textContent=t}
 async function loadModel(){
  if(model)return model;
@@ -203,10 +280,10 @@ async function maybeFire(dets,W,H){
  if(!$("zoneOn").checked)return;
  for(const d of dets){
   if(d.class!==$("ruleClass").value||!VisionTracker.inZone(d,zone,W,H))continue;
-  const now=Date.now();if(now-(lastFired[d.trackId]||0)<10000)continue;lastFired[d.trackId]=now;
-  try{const r=await fetch("/api/events",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({camera:sourceName,class:d.class,confidence:d.score,track_id:d.trackId,rule:d.class+" in zone",snapshot:snapshot()})});
-   if(r.ok){sessionEvents++;$("kEvents").textContent=sessionEvents;loadEvents()}}catch(e){/* static hosting: events API absent */}
+  const now=Date.now();if(now-(lastFired[d.trackId]||0)<ruleCooldownS*1000)continue;lastFired[d.trackId]=now;
+  try{const r=await apiFetch("/api/events",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({camera:($("camSel").selectedOptions[0]?.dataset.name||sourceName),class:d.class,confidence:d.score,track_id:d.trackId,rule:d.class+" in zone",snapshot:snapshot()})});
+   if(r.ok){sessionEvents++;if($("autoClip").checked)recordClip(5);$("kEvents").textContent=sessionEvents;loadEvents()}}catch(e){/* static hosting: events API absent */}
  }
 }
 async function loop(el){
@@ -247,7 +324,7 @@ $("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;
 $("stopBtn").onclick=()=>{running=false;loopGen++;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$("status").textContent=model?"Model ready":"Stopped"};
 let eventsCache=[];
 async function loadEvents(){
- try{const qs=new URLSearchParams({q:$("evQ").value,status:$("evStatus").value,class:$("evClass").value});const r=await fetch("/api/events?"+qs);if(!r.ok)throw 0;
+ try{const qs=new URLSearchParams({q:$("evQ").value,status:$("evStatus").value,class:$("evClass").value});const r=await apiFetch("/api/events?"+qs);if(!r.ok)throw 0;
   eventsCache=(await r.json()).events}catch(e){eventsCache=[]}
  $("eventRows").innerHTML=eventsCache.length?eventsCache.map(ev=>`<tr>
   <td>${ev.snapshot?`<img src="${esc(ev.snapshot)}" alt="event snapshot" style="width:72px;border-radius:6px">`:'–'}</td><td>${new Date(ev.created_at*1000).toLocaleTimeString()}</td><td>${esc(ev.camera)}</td><td>${esc(ev.class_name)}</td>
@@ -256,7 +333,7 @@ async function loadEvents(){
     .map(s=>`<option ${s===ev.status?"selected":""}>${s}</option>`).join("")}</select></td></tr>`).join("")
   :'<tr><td colspan="8">No events yet. Sign in, then trigger the zone rule.</td></tr>';
  document.querySelectorAll(".statusSel").forEach(sel=>sel.onchange=async()=>{
-  await fetch("/api/events/"+sel.dataset.id,{method:"PATCH",headers:{"Content-Type":"application/json"},
+  await apiFetch("/api/events/"+sel.dataset.id,{method:"PATCH",headers:{"Content-Type":"application/json"},
    body:JSON.stringify({status:sel.value})});loadEvents()});
 }
 $("refreshEvents").onclick=loadEvents;
@@ -275,15 +352,15 @@ async function authCall(path){
  msg("Signed in as "+body.email);refreshMe();loadEvents();
 }
 async function refreshMe(){
- try{const r=await fetch("/api/auth/me");currentUser=(await r.json()).user}catch(e){currentUser=null}
+ try{const r=await apiFetch("/api/auth/me");currentUser=(await r.json()).user}catch(e){currentUser=null}
  $("who").textContent=currentUser?currentUser.email:"not signed in";
 }
 $("loginBtn").onclick=()=>authCall("/api/auth/login");
 $("registerBtn").onclick=()=>authCall("/api/auth/register");
-$("logoutBtn").onclick=async()=>{await fetch("/api/auth/logout",{method:"POST"});refreshMe();loadEvents();msg("Signed out.")};
+$("logoutBtn").onclick=async()=>{await apiFetch("/api/auth/logout",{method:"POST"});refreshMe();loadEvents();msg("Signed out.")};
 $("evFilterBtn").onclick=loadEvents;
 async function loadSummary(){
- try{const r=await fetch("/api/summary");if(!r.ok)throw 0;const s=await r.json();
+ try{const r=await apiFetch("/api/summary");if(!r.ok)throw 0;const s=await r.json();
   $("evSummary").textContent=s.total+" events · "+Object.entries(s.by_status).map(([k,v])=>k+" "+v).join(" · ")}
  catch(e){$("evSummary").textContent=""}
 }
@@ -331,6 +408,148 @@ $("hlsBtn").onclick=async()=>{
  show(v);sourceName="hls stream";if(model)loop(v);
  msg(model?"HLS stream live. Detection runs on these frames in your browser.":"HLS stream live, playing without detection (model unavailable).");if(!model)$("status").textContent="Model unavailable";
 };
+// --- SaaS panels ---
+async function apiJson(url,opts={}){const r=await apiFetch(url,{headers:{"Content-Type":"application/json"},...opts});
+ const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.error||("HTTP "+r.status));return b}
+const row=(cells)=>`<div class="flex flex-wrap gap-2 items-center justify-between" style="border-bottom:1px solid #22314d;padding:7px 0">${cells}</div>`;
+let camerasCache=[],rulesCache=[];
+async function loadSaaS(){
+ if(!currentUser)return;
+ try{const{workspaces}=await apiJson("/api/auth/me");
+  if(!workspaces.some(w=>w.id===currentWs))currentWs=workspaces[0]?.id||"";
+  $("wsSel").innerHTML=workspaces.map(w=>`<option value="${w.id}" ${w.id===currentWs?"selected":""}>${esc(w.name)} (${w.role})</option>`).join("");
+ }catch(e){}
+ try{camerasCache=(await apiJson("/api/cameras")).cameras;
+  $("camSel").innerHTML='<option value="">(source name)</option>'+camerasCache.filter(c=>c.enabled)
+   .map(c=>`<option value="${c.id}" data-name="${esc(c.name)}">${esc(c.name)}</option>`).join("");
+  $("camList").innerHTML=camerasCache.map(c=>row(`<span><b>${esc(c.name)}</b> · ${esc(c.source_type)} ${esc(c.url)} ${c.enabled?"":"(disabled)"}</span>
+   <span><button class="btn2" data-cam-use="${c.id}">Use</button> <button class="btn2" data-cam-del="${c.id}">Delete</button></span>`)).join("")||"No cameras yet.";
+ }catch(e){$("camList").textContent=e.message}
+ try{rulesCache=(await apiJson("/api/rules")).rules;
+  $("ruleSel").innerHTML='<option value="">(manual)</option>'+rulesCache.filter(r=>r.enabled)
+   .map(r=>`<option value="${r.id}">${esc(r.name)} (${esc(r.class_name)})</option>`).join("");
+  $("ruleList").innerHTML=rulesCache.map(r=>row(`<span><b>${esc(r.name)}</b> · ${esc(r.class_name)} in zone · cooldown ${r.cooldown_s}s ${r.enabled?"":"(disabled)"}</span>
+   <button class="btn2" data-rule-del="${r.id}">Delete</button>`)).join("")||"No rules yet.";
+ }catch(e){$("ruleList").textContent=e.message}
+ try{const{members,your_role}=await apiJson("/api/members");
+  $("memberList").innerHTML=members.map(m=>row(`<span>${esc(m.email)} · <b>${esc(m.role)}</b></span>`+
+   (m.role!=="owner"&&["owner","admin"].includes(your_role)
+    ?`<span><select data-member-role="${m.user_id}">${["viewer","operator","admin"].map(r=>`<option ${r===m.role?"selected":""}>${r}</option>`).join("")}</select>
+      <button class="btn2" data-member-del="${m.user_id}">Remove</button></span>`:""))).join("");
+ }catch(e){$("memberList").textContent=e.message}
+ try{const{webhooks,deliveries}=await apiJson("/api/webhooks");
+  $("hookList").innerHTML=(webhooks.map(h=>row(`<span>${esc(h.url)} ${h.enabled?"":"(disabled)"}</span>
+   <span><button class="btn2" data-hook-test="${h.id}">Test</button> <button class="btn2" data-hook-del="${h.id}">Delete</button></span>`)).join("")||"No webhooks yet.")
+   +(deliveries.length?`<p class="mt-2" style="color:#93a7c2">Recent deliveries: ${deliveries.slice(0,5).map(d=>esc(d.status)+" ("+esc(d.detail)+")").join(" · ")}</p>`:"");
+ }catch(e){$("hookList").textContent=e.message}
+ try{const{api_keys}=await apiJson("/api/api-keys");
+  $("keyList").innerHTML=api_keys.map(k=>row(`<span><b>${esc(k.name)}</b> · ${esc(k.prefix)}… ${k.revoked?"(revoked)":k.last_used_at?"· used":"· never used"}</span>`+
+   (k.revoked?"":`<button class="btn2" data-key-del="${k.id}">Revoke</button>`))).join("")||"No API keys yet.";
+ }catch(e){$("keyList").textContent=e.message}
+ try{const a=await apiJson("/api/analytics?days=7");
+  const max=Math.max(1,...a.daily.map(d=>d.events));
+  $("serverAnalytics").innerHTML=`<p><b>${a.total}</b> events · avg confidence ${a.avg_confidence??"–"} · resolved rate ${a.resolved_rate??"–"}</p>`+
+   a.daily.map(d=>`<div class="flex items-center gap-2"><span style="width:92px">${d.day}</span><div style="height:12px;background:#2563eb;border-radius:3px;width:${Math.round(d.events/max*220)}px"></div><b>${d.events}</b></div>`).join("")+
+   `<p class="mt-2">By class: ${Object.entries(a.by_class).map(([k,v])=>esc(k)+" "+v).join(" · ")||"–"}<br>By camera: ${Object.entries(a.by_camera).map(([k,v])=>esc(k)+" "+v).join(" · ")||"–"}</p>`;
+ }catch(e){$("serverAnalytics").textContent=e.message}
+ try{const b=await apiJson("/api/billing");
+  $("billingInfo").innerHTML=`<b>${esc(b.workspace)}</b> · plan <b>${esc(b.plan)}</b> · checkout ${esc(b.checkout)}<br>`+
+   Object.entries(b.limits).map(([k,v])=>`${k}: ${b.usage[k]}/${v}`).join(" · ")+` · events: ${b.usage.events}<br><span style="color:#93a7c2">${esc(b.note)}</span>`;
+  const s=await apiJson("/api/settings");$("setName").value=s.name;$("setRetention").value=s.retention_days;
+ }catch(e){$("billingInfo").textContent=e.message}
+ loadAudit();loadEvents();
+}
+async function loadAudit(){if(!currentUser)return;
+ try{const{audit}=await apiJson("/api/audit");
+  $("auditList").innerHTML=audit.map(a=>row(`<span>${new Date(a.created_at*1000).toLocaleString()} · ${esc(a.actor)} · <b>${esc(a.action)}</b> ${esc(a.detail)}</span>`)).join("")||"No audit entries yet.";
+ }catch(e){$("auditList").textContent=e.message}}
+document.addEventListener("click",async e=>{
+ const t=e.target,act=async(fn)=>{try{await fn();loadSaaS()}catch(err){msg(err.message)}};
+ if(t.dataset.camDel)act(()=>apiJson("/api/cameras/"+t.dataset.camDel,{method:"DELETE"}));
+ if(t.dataset.ruleDel)act(()=>apiJson("/api/rules/"+t.dataset.ruleDel,{method:"DELETE"}));
+ if(t.dataset.memberDel)act(()=>apiJson("/api/members/"+t.dataset.memberDel,{method:"DELETE"}));
+ if(t.dataset.hookDel)act(()=>apiJson("/api/webhooks/"+t.dataset.hookDel,{method:"DELETE"}));
+ if(t.dataset.keyDel)act(()=>apiJson("/api/api-keys/"+t.dataset.keyDel,{method:"DELETE"}));
+ if(t.dataset.hookTest)act(async()=>{const r=await apiJson(`/api/webhooks/${t.dataset.hookTest}/test`,{method:"POST"});msg("Webhook test: "+r.status)});
+ if(t.dataset.camUse){const c=camerasCache.find(x=>x.id===t.dataset.camUse);if(!c)return;
+  $("camSel").value=c.id;
+  if(c.source_type==="hls"&&c.url){$("hlsUrl").value=c.url;$("hlsBtn").click()}
+  else if(c.source_type==="sample")$("sampleBtn").click();
+  else if(c.source_type==="webcam")$("camBtn").click();
+  else msg("Upload a file to use this camera.");}
+});
+document.addEventListener("change",async e=>{
+ if(e.target.dataset?.memberRole){try{await apiJson("/api/members/"+e.target.dataset.memberRole,
+  {method:"PATCH",body:JSON.stringify({role:e.target.value})});loadSaaS()}catch(err){msg(err.message)}}});
+$("wsSel").onchange=()=>{currentWs=$("wsSel").value;localStorage.setItem("visionops-ws",currentWs);loadSaaS()};
+$("wsCreate").onclick=async()=>{try{const w=await apiJson("/api/workspaces",{method:"POST",
+ body:JSON.stringify({name:$("wsName").value})});currentWs=w.id;localStorage.setItem("visionops-ws",currentWs);
+ msg("Workspace created: "+w.name);loadSaaS()}catch(e){msg(e.message)}};
+$("camAdd").onclick=async()=>{try{await apiJson("/api/cameras",{method:"POST",body:JSON.stringify(
+ {name:$("camName").value,source_type:$("camType").value,url:$("camUrl").value})});loadSaaS()}catch(e){msg(e.message)}};
+$("ruleAdd").onclick=async()=>{try{await apiJson("/api/rules",{method:"POST",body:JSON.stringify(
+ {name:$("ruleName").value,class:$("ruleClassNew").value,zone,cooldown_s:+$("ruleCooldown").value,
+  camera_id:$("camSel").value||null})});loadSaaS()}catch(e){msg(e.message)}};
+$("ruleSel").onchange=()=>{const r=rulesCache.find(x=>x.id===$("ruleSel").value);if(!r)return;
+ try{zone=JSON.parse(r.zone)}catch(e){} $("ruleClass").value=r.class_name;ruleCooldownS=r.cooldown_s;
+ $("zoneOn").checked=true;msg("Rule applied: "+r.name+" ("+r.class_name+", cooldown "+r.cooldown_s+"s)")};
+$("memberAdd").onclick=async()=>{try{const r=await apiJson("/api/members",{method:"POST",body:JSON.stringify(
+ {email:$("memberEmail").value,role:$("memberRole").value})});
+ $("teamMsg").textContent=r.invited?("Invite created. "+(r.invite_token?"Token (no email provider): "+r.invite_token:r.message))
+  :"Member added: "+r.email;loadSaaS()}catch(e){$("teamMsg").textContent=e.message}};
+$("inviteAccept").onclick=async()=>{try{const r=await apiJson("/api/invites/accept",{method:"POST",
+ body:JSON.stringify({token:$("inviteToken").value})});currentWs=r.workspace;loadSaaS();
+ $("teamMsg").textContent="Invite accepted as "+r.role}catch(e){$("teamMsg").textContent=e.message}};
+$("hookAdd").onclick=async()=>{try{const r=await apiJson("/api/webhooks",{method:"POST",
+ body:JSON.stringify({url:$("hookUrl").value})});
+ $("keyMsg").textContent="Webhook secret (save now): "+r.secret;loadSaaS()}catch(e){msg(e.message)}};
+$("keyAdd").onclick=async()=>{try{const r=await apiJson("/api/api-keys",{method:"POST",
+ body:JSON.stringify({name:$("keyName").value})});
+ $("keyMsg").textContent="API key (shown once): "+r.key;loadSaaS()}catch(e){msg(e.message)}};
+$("checkoutBtn").onclick=async()=>{try{const r=await apiJson("/api/billing/checkout",{method:"POST",body:"{}"});
+ $("billingMsg").textContent=r.message}catch(e){$("billingMsg").textContent=e.message}};
+$("setSave").onclick=async()=>{try{await apiJson("/api/settings",{method:"PATCH",body:JSON.stringify(
+ {name:$("setName").value,retention_days:+$("setRetention").value})});
+ $("billingMsg").textContent="Settings saved.";loadSaaS()}catch(e){$("billingMsg").textContent=e.message}};
+$("pruneBtn").onclick=async()=>{try{const r=await apiJson("/api/settings/prune",{method:"POST",body:"{}"});
+ $("billingMsg").textContent="Pruned "+r.deleted+" events older than "+r.retention_days+" days.";loadSaaS()}
+ catch(e){$("billingMsg").textContent=e.message}};
+$("auditRefresh").onclick=loadAudit;
+for(const[id,path,name]of[["exportCsv","/api/export/events.csv","visionops-events.csv"],
+ ["exportJson","/api/export/events.json","visionops-events.json"]])
+ $(id).onclick=async e=>{e.preventDefault();try{const r=await apiFetch(path);if(!r.ok)throw new Error("sign in first");
+  const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download=name;a.click()}
+  catch(err){msg("Export failed: "+err.message)}};
+$("resetBtn").onclick=async()=>{try{const r=await apiJson("/api/auth/reset-request",{method:"POST",
+ body:JSON.stringify({email:$("email").value})});
+ $("authMsg").textContent=r.message+(r.reset_token?" Token: "+r.reset_token:"");
+ if(r.reset_token){$("resetToken").value=r.reset_token;$("resetToken").classList.remove("hidden");
+  $("resetPw").classList.remove("hidden");$("resetDo").classList.remove("hidden")}}
+ catch(e){$("authMsg").textContent=e.message}};
+$("resetDo").onclick=async()=>{try{await apiJson("/api/auth/reset",{method:"POST",body:JSON.stringify(
+ {token:$("resetToken").value,password:$("resetPw").value})});
+ $("authMsg").textContent="Password set. Sign in with it."}catch(e){$("authMsg").textContent=e.message}};
+// --- clip recording: canvas+source stream, downloaded locally ---
+let clipRecorder=null;
+function recordClip(seconds=10){
+ const v=$("video");
+ if(!v.srcObject&&!v.src){msg("Start webcam or a stream first, then record a clip.");return}
+ if(!window.MediaRecorder||!v.captureStream){msg("Clip recording is not supported in this browser.");return}
+ if(clipRecorder&&clipRecorder.state==="recording")return;
+ const chunks=[];clipRecorder=new MediaRecorder(v.captureStream());
+ clipRecorder.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+ clipRecorder.onstop=async()=>{const blob=new Blob(chunks,{type:"video/webm"});
+  const name="visionops-clip-"+new Date().toISOString().replace(/[:.]/g,"-")+".webm";
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;
+  a.textContent="⬇ "+name+" ("+Math.round(blob.size/1024)+" KB)";a.style.marginRight="8px";
+  $("clipList").appendChild(a);
+  try{await apiJson("/api/clips",{method:"POST",body:JSON.stringify(
+   {name,size_bytes:blob.size,duration_s:seconds})})}catch(e){}};
+ clipRecorder.start();msg("Recording "+seconds+"s clip…");
+ setTimeout(()=>clipRecorder.state==="recording"&&clipRecorder.stop(),seconds*1000);
+}
+$("clipBtn").onclick=()=>recordClip(10);
+const _refreshMe=refreshMe;refreshMe=async()=>{await _refreshMe();if(currentUser)loadSaaS()};
 refreshMe();
 // Auto-load the detector so the first tap works; ?sample=1 also runs the sample.
 loadModel().then(()=>{

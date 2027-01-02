@@ -11,13 +11,15 @@ import app
 from metrics import evaluate
 
 
-def call(method, path, body=None, cookie=None, query=""):
+def call(method, path, body=None, cookie=None, query="", headers=None):
     data = json.dumps(body).encode() if body is not None else b""
     env = {"REQUEST_METHOD": method, "PATH_INFO": path, "QUERY_STRING": query,
            "CONTENT_LENGTH": str(len(data)), "wsgi.input": io.BytesIO(data),
            "REMOTE_ADDR": "127.0.0.1"}
     if cookie:
         env["HTTP_COOKIE"] = cookie
+    for key, value in (headers or {}).items():
+        env["HTTP_" + key.upper().replace("-", "_")] = value
     seen = {}
 
     def start(status, headers):
@@ -114,6 +116,162 @@ class ApiTests(unittest.TestCase):
     def test_forged_cookie_rejected(self):
         seen, _ = call("GET", "/api/events", cookie="visionops_session=demo-user.9999999999.deadbeef")
         self.assertEqual(seen["status"], "401 Unauthorized")
+
+
+def register(email, password="password123"):
+    seen, body = call("POST", "/api/auth/register", {"email": email, "password": password})
+    assert seen["status"] == "201 Created", body
+    return seen["headers"]["Set-Cookie"].split(";")[0]
+
+
+class SaasTests(unittest.TestCase):
+    def test_workspace_roles_and_member_flow(self):
+        owner = register("owner@visionops.local")
+        _, me = call("GET", "/api/auth/me", cookie=owner)
+        ws = me["workspaces"][0]["id"]
+        self.assertEqual(me["workspaces"][0]["role"], "owner")
+        viewer = register("viewer@visionops.local")
+        seen, _ = call("POST", "/api/members",
+                       {"email": "viewer@visionops.local", "role": "viewer"}, owner)
+        self.assertEqual(seen["status"], "201 Created")
+        # Viewer can read the owner's workspace but cannot create events/cameras.
+        seen, _ = call("GET", "/api/events", cookie=viewer, headers={"X-Workspace": ws})
+        self.assertEqual(seen["status"], "200 OK")
+        seen, _ = call("POST", "/api/events",
+                       {"camera": "x", "class": "person", "confidence": 0.9},
+                       viewer, headers={"X-Workspace": ws})
+        self.assertEqual(seen["status"], "403 Forbidden")
+        seen, _ = call("POST", "/api/cameras", {"name": "Cam"}, viewer,
+                       headers={"X-Workspace": ws})
+        self.assertEqual(seen["status"], "403 Forbidden")
+        # Non-member workspace access is forbidden.
+        stranger = register("stranger@visionops.local")
+        seen, _ = call("GET", "/api/events", cookie=stranger, headers={"X-Workspace": ws})
+        self.assertEqual(seen["status"], "403 Forbidden")
+        # Invite for unknown email, accepted after registering.
+        seen, invite = call("POST", "/api/members",
+                            {"email": "new@visionops.local", "role": "operator"}, owner)
+        self.assertTrue(invite["invited"] and invite["invite_token"])
+        newcomer = register("new@visionops.local")
+        seen, body = call("POST", "/api/invites/accept",
+                          {"token": invite["invite_token"]}, newcomer)
+        self.assertEqual((seen["status"], body["role"]), ("200 OK", "operator"))
+        seen, _ = call("POST", "/api/invites/accept",
+                       {"token": invite["invite_token"]}, newcomer)
+        self.assertEqual(seen["status"], "400 Bad Request")  # single use
+
+    def test_cameras_rules_limits_and_crud(self):
+        cookie = register("cams@visionops.local")
+        for i in range(3):
+            seen, _ = call("POST", "/api/cameras",
+                           {"name": f"Cam {i}", "source_type": "webcam"}, cookie)
+            self.assertEqual(seen["status"], "201 Created")
+        seen, body = call("POST", "/api/cameras", {"name": "Cam 4"}, cookie)
+        self.assertEqual(seen["status"], "402 Payment Required")
+        self.assertIn("billing is paused", body["error"])
+        seen, rule = call("POST", "/api/rules",
+                          {"name": "Cat zone", "class": "cat",
+                           "zone": {"x": 0.1, "y": 0.1, "w": 0.5, "h": 0.5},
+                           "cooldown_s": 30}, cookie)
+        self.assertEqual(seen["status"], "201 Created")
+        seen, _ = call("POST", "/api/rules",
+                       {"name": "Bad", "class": "cat", "zone": {"x": 2, "y": 0, "w": 1, "h": 1}}, cookie)
+        self.assertEqual(seen["status"], "400 Bad Request")
+        seen, body = call("PATCH", f"/api/rules/{rule['id']}", {"enabled": False}, cookie)
+        self.assertEqual(body["enabled"], 0)
+        seen, _ = call("DELETE", f"/api/rules/{rule['id']}", cookie=cookie)
+        self.assertEqual(seen["status"], "200 OK")
+
+    def test_api_key_auth_and_revoke(self):
+        cookie = register("keys@visionops.local")
+        seen, created = call("POST", "/api/api-keys", {"name": "edge-1"}, cookie)
+        self.assertEqual(seen["status"], "201 Created")
+        key = created["key"]
+        seen, ev = call("POST", "/api/events",
+                        {"camera": "edge", "class": "car", "confidence": 0.8},
+                        headers={"X-API-Key": key})
+        self.assertEqual(seen["status"], "201 Created")
+        seen, _ = call("POST", "/api/api-keys", {"name": "nope"},
+                       headers={"X-API-Key": key})
+        self.assertEqual(seen["status"], "403 Forbidden")  # keys are operator, not admin
+        call("DELETE", f"/api/api-keys/{created['id']}", cookie=cookie)
+        seen, _ = call("GET", "/api/events", headers={"X-API-Key": key})
+        self.assertEqual(seen["status"], "401 Unauthorized")
+
+    def test_webhook_signing_delivery_and_ssrf_guard(self):
+        cookie = register("hooks@visionops.local")
+        seen, _ = call("POST", "/api/webhooks", {"url": "http://127.0.0.1:9999/hook"}, cookie)
+        self.assertEqual(seen["status"], "400 Bad Request")
+        sent = {}
+        original_post, original_resolve = app._post_json, app._resolve_public
+        app._resolve_public = lambda host: True
+        app._post_json = lambda url, data, headers: sent.update(
+            url=url, data=data, headers=headers) or 200
+        os.environ["VISIONOPS_SYNC_WEBHOOKS"] = "1"
+        try:
+            seen, hook = call("POST", "/api/webhooks",
+                              {"url": "https://hooks.example.com/visionops"}, cookie)
+            self.assertEqual(seen["status"], "201 Created")
+            call("POST", "/api/events",
+                 {"camera": "webcam", "class": "person", "confidence": 0.9}, cookie)
+        finally:
+            app._post_json, app._resolve_public = original_post, original_resolve
+            del os.environ["VISIONOPS_SYNC_WEBHOOKS"]
+        self.assertEqual(sent["headers"]["X-VisionOps-Signature"],
+                         app.sign_payload(hook["secret"], sent["data"]))
+        payload = json.loads(sent["data"])
+        self.assertEqual(payload["event"]["class_name"], "person")
+        _, listing = call("GET", "/api/webhooks", cookie=cookie)
+        self.assertEqual(listing["deliveries"][0]["status"], "delivered")
+        self.assertNotIn("secret", listing["webhooks"][0])
+
+    def test_password_reset_and_change(self):
+        register("reset@visionops.local", "oldpassword1")
+        _, body = call("POST", "/api/auth/reset-request", {"email": "reset@visionops.local"})
+        token = body["reset_token"]  # local mode: no email provider
+        seen, _ = call("POST", "/api/auth/reset", {"token": token, "password": "newpassword1"})
+        self.assertEqual(seen["status"], "200 OK")
+        seen, _ = call("POST", "/api/auth/reset", {"token": token, "password": "anotherpass1"})
+        self.assertEqual(seen["status"], "400 Bad Request")  # single use
+        cookie = login("reset@visionops.local", "newpassword1")
+        seen, _ = call("POST", "/api/auth/change-password",
+                       {"current": "wrong", "password": "finalpassword1"}, cookie)
+        self.assertEqual(seen["status"], "401 Unauthorized")
+        seen, _ = call("POST", "/api/auth/change-password",
+                       {"current": "newpassword1", "password": "finalpassword1"}, cookie)
+        self.assertEqual(seen["status"], "200 OK")
+        # Unknown email gets the same shape, no token leak.
+        _, body = call("POST", "/api/auth/reset-request", {"email": "ghost@visionops.local"})
+        self.assertNotIn("reset_token", body)
+
+    def test_analytics_export_billing_audit_settings_clips(self):
+        cookie = register("ops@visionops.local")
+        call("POST", "/api/events", {"camera": "gate", "class": "person", "confidence": 0.9}, cookie)
+        _, analytics = call("GET", "/api/analytics", cookie=cookie, query="days=7")
+        self.assertEqual(analytics["total"], 1)
+        self.assertEqual(len(analytics["daily"]), 7)
+        self.assertEqual(analytics["by_camera"], {"gate": 1})
+        seen, csv_body = call("GET", "/api/export/events.csv", cookie=cookie)
+        self.assertEqual(seen["headers"]["Content-Type"], "text/csv")
+        self.assertIn(b"gate", csv_body)
+        _, exported = call("GET", "/api/export/events.json", cookie=cookie)
+        self.assertEqual(len(exported["events"]), 1)
+        _, billing = call("GET", "/api/billing", cookie=cookie)
+        self.assertEqual((billing["plan"], billing["checkout"]), ("free", "paused"))
+        _, checkout = call("POST", "/api/billing/checkout", {}, cookie)
+        self.assertEqual(checkout["status"], "paused")
+        _, audit_body = call("GET", "/api/audit", cookie=cookie)
+        actions = [a["action"] for a in audit_body["audit"]]
+        self.assertIn("event.created", actions)
+        self.assertIn("events.exported", actions)
+        seen, clip = call("POST", "/api/clips",
+                          {"name": "gate.webm", "size_bytes": 1234, "duration_s": 10}, cookie)
+        self.assertEqual(seen["status"], "201 Created")
+        _, clips = call("GET", "/api/clips", cookie=cookie)
+        self.assertEqual(clips["clips"][0]["name"], "gate.webm")
+        call("PATCH", "/api/settings", {"retention_days": 1}, cookie)
+        _, pruned = call("POST", "/api/settings/prune", {}, cookie)
+        self.assertEqual(pruned["deleted"], 0)  # event is fresh
 
 
 class MetricsTests(unittest.TestCase):

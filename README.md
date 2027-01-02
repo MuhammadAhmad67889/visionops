@@ -24,17 +24,31 @@ the server restarts, so do not store anything real in it).
   Zone rule per class with per-track cooldown → event with snapshot
   thumbnail, incident status workflow, filters/search, summary
   counts, CSV export.
-- Local accounts: register/sign in (scrypt hashes, signed HttpOnly
-  session cookie, login rate limit). Events belong to the account;
-  another account cannot see or patch them. Demo account seeded:
-  `demo@visionops.local` / `demo1234`. No email verification or
-  password reset. Hosted demo storage is SQLite in `/tmp` and resets
-  on cold starts; sessions also reset unless `VISIONOPS_SECRET` is set.
+- Workspaces with roles (owner/admin/operator/viewer, enforced
+  server-side), member invites, cameras (webcam/HLS/upload/sample),
+  saved zone rules with cooldowns, signed webhooks
+  (`X-VisionOps-Signature: sha256=HMAC(body)`, private/loopback URLs
+  blocked, delivery log), API keys (`X-API-Key`, operator role,
+  shown once, revocable), browser clip recording (10 s or auto-clip
+  on event; downloaded locally, only metadata stored), workspace
+  analytics (daily/class/camera/status, avg confidence, resolved
+  rate), audit log, CSV/JSON export, retention settings + prune.
+- Accounts: register/sign in (scrypt hashes, signed HttpOnly session
+  cookie, login rate limit), change password, and a password-reset
+  token flow. No email provider is configured: reset/invite tokens
+  are shown only in local mode, never on the hosted demo. Demo
+  account: `demo@visionops.local` / `demo1234`. Hosted demo storage
+  is SQLite in `/tmp` and resets on cold starts; sessions also reset
+  unless `VISIONOPS_SECRET` is set.
+- Billing is honestly paused: free plan limits (3 cameras, 5 rules,
+  2 webhooks, 5 members, 3 API keys) are enforced by the API, paid
+  plans are planned-not-buyable, and checkout takes no payment.
 - Measured inference FPS/latency on your device; session class counts.
-- Python WSGI API (zero dependencies): `GET /health`,
-  `POST /api/auth/register|login|logout`, `GET /api/auth/me`,
-  `GET/POST /api/events` (status/class/search filters, pagination),
-  `PATCH /api/events/{id}`, `GET /api/summary`. SQLite storage.
+- Python WSGI API (zero dependencies): auth + reset, workspaces,
+  members/invites, cameras, rules, webhooks (+test), API keys, clips,
+  events (filters, pagination, status workflow), summary, analytics,
+  audit, billing, settings/prune, CSV/JSON export. Workspace chosen
+  with `X-Workspace` header; API keys with `X-API-Key`. SQLite.
 - RTSP path: `docker-compose.yml` + `mediamtx.yml` run MediaMTX
   (RTSP in on :8554, HLS out on :8888); paste the HLS URL into the
   UI. See `docs/rtsp.md`. Config-complete but not runtime-verified
@@ -48,7 +62,7 @@ the server restarts, so do not store anything real in it).
 
 ```bash
 python3 app.py          # http://127.0.0.1:8765
-python3 -m unittest     # API + metrics tests (9)
+python3 -m unittest     # API + SaaS + metrics tests (15)
 node test_tracker.js    # tracker/rule tests
 docker compose up mediamtx   # optional RTSP gateway
 ```
@@ -71,13 +85,14 @@ box-IoU matching is the next step toward mAP).
 ## Not built (honest inventory)
 
 No WebRTC/WHEP low-latency path yet (HLS adds seconds), no email
-verification/reset, no billing, webhooks, recording beyond event
-thumbnails, edge agent, or face recognition. Accounts are local
-SQLite, not a hosted identity provider. The master prompt's
-industrial SaaS still needs TLS, a real database, tenant isolation
-beyond one workspace per account, and GPU/storage cost decisions
-before any production claim. Next smallest steps: run MediaMTX
-against a real camera, then WebRTC, then edge inference.
+provider (reset/invite links cannot be emailed on the hosted demo),
+billing paused with no payment provider, clips are browser downloads
+rather than cloud recording, no edge agent, and no face recognition
+(track IDs are temporary, never identities). Storage is SQLite, not
+a hosted database. A production claim still needs a real database,
+email provider, TLS domain, and GPU/storage cost decisions. Next
+smallest steps: run MediaMTX against a real camera, then WebRTC,
+then edge inference.
 
 ## Licence
 
