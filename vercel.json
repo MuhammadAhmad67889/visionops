@@ -1,3 +1,1 @@
-{
-  "rewrites": [{"source": "/(.*)", "destination": "/api/index"}]
-}
+{"$schema":"https://openapi.vercel.sh/vercel.json","functions":{"api/index.py":{"includeFiles":"{static/**,docs/desktop.png}","maxDuration":30}},"rewrites":[{"destination":"/api/index","source":"/(.*)"}]}

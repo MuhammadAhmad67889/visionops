@@ -6,6 +6,13 @@ and work the resulting incidents. The model runs in the browser, so
 video never leaves the device; only a small snapshot thumbnail is
 stored with an event.
 
+![VisionOps live monitor](docs/desktop.png)
+
+Try the sample without a camera: open the live site with `?sample=1`
+and it loads the model and sample image straight away. Demo account:
+`demo@visionops.local` / `demo1234` (shared; hosted data resets when
+the server restarts, so do not store anything real in it).
+
 ## What works
 
 - COCO-SSD (MobileNet, TensorFlow.js, 80 COCO classes) on webcam,
@@ -20,7 +27,8 @@ stored with an event.
   session cookie, login rate limit). Events belong to the account;
   another account cannot see or patch them. Demo account seeded:
   `demo@visionops.local` / `demo1234`. No email verification or
-  password reset — local slice only.
+  password reset. Hosted demo storage is SQLite in `/tmp` and resets
+  on cold starts; sessions also reset unless `VISIONOPS_SECRET` is set.
 - Measured inference FPS/latency on your device; session class counts.
 - Python WSGI API (zero dependencies): `GET /health`,
   `POST /api/auth/register|login|logout`, `GET /api/auth/me`,
@@ -39,7 +47,7 @@ stored with an event.
 
 ```bash
 python3 app.py          # http://127.0.0.1:8765
-python3 -m unittest     # API + metrics tests (8)
+python3 -m unittest     # API + metrics tests (9)
 node test_tracker.js    # tracker/rule tests
 docker compose up mediamtx   # optional RTSP gateway
 ```

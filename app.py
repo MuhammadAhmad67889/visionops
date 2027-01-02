@@ -103,7 +103,8 @@ def send(start_response, status, body, ctype="application/json", extra=None):
     data = body if isinstance(body, bytes) else json.dumps(body).encode()
     headers = [("Content-Type", ctype), ("Content-Length", str(len(data))),
                ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
-               ("X-Frame-Options", "DENY")]
+               ("X-Frame-Options", "DENY"),
+               ("Permissions-Policy", "camera=(self), microphone=(), geolocation=()")]
     headers += extra or []
     start_response(status, headers)
     return [data]
@@ -133,6 +134,19 @@ def application(environ, start_response):
         return send(start_response, "200 OK", (ROOT / "static/index.html").read_bytes(), "text/html; charset=utf-8")
     if path == "/static/tracker.js":
         return send(start_response, "200 OK", (ROOT / "static/tracker.js").read_bytes(), "text/javascript")
+    if path == "/favicon.svg":
+        svg = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+               b'<rect width="64" height="64" rx="12" fill="#0b1220"/>'
+               b'<rect x="10" y="16" width="44" height="32" fill="none" stroke="#38bdf8" stroke-width="4"/>'
+               b'<circle cx="32" cy="32" r="7" fill="#38bdf8"/></svg>')
+        return send(start_response, "200 OK", svg, "image/svg+xml",
+                    extra=[("Cache-Control", "public, max-age=86400")])
+    if path == "/og-image.png":
+        shot = ROOT / "docs" / "desktop.png"
+        if not shot.exists():
+            return send(start_response, "404 Not Found", {"error": "not found"})
+        return send(start_response, "200 OK", shot.read_bytes(), "image/png",
+                    extra=[("Cache-Control", "public, max-age=86400")])
 
     if path in ("/api/auth/register", "/api/auth/login") and method == "POST":
         ip = environ.get("REMOTE_ADDR", "?")

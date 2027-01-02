@@ -40,6 +40,18 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(seen["status"], "200 OK")
         self.assertEqual(body["status"], "ok")
 
+    def test_home_favicon_and_preview_image(self):
+        seen, body = call("GET", "/")
+        self.assertEqual(seen["status"], "200 OK")
+        self.assertIn(b'property="og:image"', body)
+        self.assertIn(b"demo@visionops.local", body)
+        seen, body = call("GET", "/favicon.svg")
+        self.assertEqual((seen["status"], seen["headers"]["Content-Type"]),
+                         ("200 OK", "image/svg+xml"))
+        seen, body = call("GET", "/og-image.png")
+        self.assertEqual(seen["status"], "200 OK")
+        self.assertTrue(body.startswith(b"\x89PNG"))
+
     def test_events_require_auth(self):
         seen, _ = call("GET", "/api/events")
         self.assertEqual(seen["status"], "401 Unauthorized")

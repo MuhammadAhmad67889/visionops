@@ -1,6 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VisionOps — object detection workspace</title>
+<meta name="description" content="Detect and track objects in your browser from a webcam, uploaded media or an HLS stream, fire a zone rule, and work the incidents. Video never leaves the device.">
+<meta property="og:title" content="VisionOps — object detection workspace">
+<meta property="og:description" content="Browser object detection with IoU tracking, a zone rule and an incident queue. Video never leaves the device.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{overflow-x:hidden;background:#0b1220;color:#e5edf7;font-family:Inter,system-ui,sans-serif;margin:0}
 .card{background:#111a2c;border:1px solid #22314d;border-radius:14px;padding:16px}
@@ -30,12 +37,12 @@ label.btn2{display:inline-block}
 <div class="flex">
 <aside id="side" class="fixed inset-y-0 left-0 w-60 p-5" style="background:#0d1626;border-right:1px solid #22314d">
  <div class="text-2xl font-bold">VisionOps</div>
- <p class="text-sm" style="color:#93a7c2">Detection workspace<br><span class="badge">local demo slice</span></p>
+ <p class="text-sm" style="color:#93a7c2">Detection workspace<br><span class="badge">demo workspace</span></p>
  <nav class="mt-6 space-y-1" aria-label="Main">
   <a href="#monitor" class="on">Live monitor</a><a href="#events">Events &amp; incidents</a>
   <a href="#analytics">Analytics</a><a href="#model">Model</a><a href="#limits">What is not built</a>
  </nav>
- <p class="text-xs mt-8" style="color:#93a7c2">Model runs in your browser. Video is not uploaded or stored. Events you trigger are saved by the local API per workspace.</p>
+ <p class="text-xs mt-8" style="color:#93a7c2">Model runs in your browser. Video is not uploaded or stored. Events you trigger are saved by the API per workspace. On the hosted demo, data resets when the server restarts.</p>
 </aside>
 <main id="main" class="flex-1 p-5 md:p-8" style="margin-left:240px;max-width:1180px;min-width:0">
  <header class="flex flex-wrap items-center gap-3 justify-between">
@@ -54,7 +61,7 @@ label.btn2{display:inline-block}
    <button class="btn2" id="registerBtn">Create account</button>
    <button class="btn2" id="logoutBtn">Sign out</button>
   </div>
-  <p class="text-sm mt-2" style="color:#93a7c2">Events belong to your account. Local demo: demo@visionops.local / demo1234. Detection works signed out; saving events needs sign-in.</p>
+  <p class="text-sm mt-2" style="color:#93a7c2">Events belong to your account. Demo: demo@visionops.local / demo1234 (shared account, hosted data resets). Detection works signed out; saving events needs sign-in.</p>
  </section>
 
  <section id="monitor" class="card mt-5">
@@ -119,12 +126,13 @@ label.btn2{display:inline-block}
   </ul></section>
 
  <section id="limits" class="card mt-5"><h2 class="text-xl font-bold">What is not built</h2>
-  <p class="text-sm mt-2">Honest inventory: RTSP works only through the local MediaMTX gateway (HLS, seconds of latency, not runtime-verified on this VM — no Docker here); accounts are local email/password with no verification or reset email; no billing, webhooks, recording beyond event thumbnails, edge agent, or face recognition. Production needs TLS, a real database, and GPU/storage decisions.</p>
+  <p class="text-sm mt-2">Honest inventory: RTSP works only through the local MediaMTX gateway (HLS, seconds of latency, not runtime-verified on this VM — no Docker here); accounts are email/password with no verification or reset email; no billing, webhooks, recording beyond event thumbnails, edge agent, or face recognition. Production needs TLS, a real database, and GPU/storage decisions.</p>
   <p class="text-sm" style="color:#93a7c2">Sample image: cat photo from Wikimedia Commons.</p></section>
 </main></div>
 <script src="/static/tracker.js"></script>
 <script>
 const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let model=null,running=false,stream=null,sourceName="none";
 const tracker=VisionTracker.createTracker();
 let zone={x:.3,y:.25,w:.4,h:.5};
@@ -194,7 +202,7 @@ $("camBtn").onclick=async()=>{try{await loadModel();
  const v=$("video");v.srcObject=stream;await v.play();show(v);sourceName="webcam";tracker.reset();loop(v);
  msg("Webcam live. Frames stay in this browser.");}
  catch(e){msg("Camera unavailable: "+e.message)}};
-$("sampleBtn").onclick=async()=>{await loadModel();const img=$("img");
+$("sampleBtn").onclick=async()=>{$("ruleClass").value="cat";await loadModel();const img=$("img");
  img.src="https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Cat03.jpg/640px-Cat03.jpg";
  await img.decode();show(img);sourceName="sample image";tracker.reset();loop(img)};
 $("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;await loadModel();tracker.reset();
@@ -207,8 +215,8 @@ async function loadEvents(){
  try{const qs=new URLSearchParams({q:$("evQ").value,status:$("evStatus").value,class:$("evClass").value});const r=await fetch("/api/events?"+qs);if(!r.ok)throw 0;
   eventsCache=(await r.json()).events}catch(e){eventsCache=[]}
  $("eventRows").innerHTML=eventsCache.length?eventsCache.map(ev=>`<tr>
-  <td>${ev.snapshot?`<img src="${ev.snapshot}" alt="event snapshot" style="width:72px;border-radius:6px">`:'–'}</td><td>${new Date(ev.created_at*1000).toLocaleTimeString()}</td><td>${ev.camera}</td><td>${ev.class_name}</td>
-  <td>${ev.confidence.toFixed(2)}</td><td>${ev.track_id??"–"}</td><td>${ev.rule}</td>
+  <td>${ev.snapshot?`<img src="${esc(ev.snapshot)}" alt="event snapshot" style="width:72px;border-radius:6px">`:'–'}</td><td>${new Date(ev.created_at*1000).toLocaleTimeString()}</td><td>${esc(ev.camera)}</td><td>${esc(ev.class_name)}</td>
+  <td>${ev.confidence.toFixed(2)}</td><td>${ev.track_id??"–"}</td><td>${esc(ev.rule)}</td>
   <td><select data-id="${ev.id}" class="statusSel">${["new","acknowledged","investigating","resolved","false_positive"]
     .map(s=>`<option ${s===ev.status?"selected":""}>${s}</option>`).join("")}</select></td></tr>`).join("")
   :'<tr><td colspan="8">No events yet. Sign in, then trigger the zone rule.</td></tr>';
@@ -289,6 +297,9 @@ $("hlsBtn").onclick=async()=>{
  msg(model?"HLS stream live. Detection runs on these frames in your browser.":"HLS stream live, playing without detection (model unavailable).");if(!model)$("status").textContent="Model unavailable";
 };
 refreshMe();
+// Shared demo link: ?sample=1 loads the model and sample image straight away.
+if(new URLSearchParams(location.search).has("sample"))
+  window.addEventListener("load",()=>$("sampleBtn").click());
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.2/dist/coco-ssd.min.js"></script>
