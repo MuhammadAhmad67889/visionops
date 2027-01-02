@@ -8,8 +8,9 @@ stored with an event.
 
 ![VisionOps live monitor](docs/desktop.png)
 
-Try the sample without a camera: open the live site with `?sample=1`
-and it loads the model and sample image straight away. Demo account:
+Live: https://visionops-one.vercel.app — try the sample without a
+camera: https://visionops-one.vercel.app/?sample=1 loads the model
+and sample image straight away. Demo account:
 `demo@visionops.local` / `demo1234` (shared; hosted data resets when
 the server restarts, so do not store anything real in it).
 

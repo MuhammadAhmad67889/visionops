@@ -5,7 +5,7 @@
 <meta property="og:title" content="VisionOps — object detection workspace">
 <meta property="og:description" content="Browser object detection with IoU tracking, a zone rule and an incident queue. Video never leaves the device.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="/og-image.png">
+<meta property="og:image" content="https://visionops-one.vercel.app/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
@@ -202,9 +202,11 @@ $("camBtn").onclick=async()=>{try{await loadModel();
  const v=$("video");v.srcObject=stream;await v.play();show(v);sourceName="webcam";tracker.reset();loop(v);
  msg("Webcam live. Frames stay in this browser.");}
  catch(e){msg("Camera unavailable: "+e.message)}};
-$("sampleBtn").onclick=async()=>{$("ruleClass").value="cat";await loadModel();const img=$("img");
- img.src="https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Cat03.jpg/640px-Cat03.jpg";
- await img.decode();show(img);sourceName="sample image";tracker.reset();loop(img)};
+$("sampleBtn").onclick=async()=>{try{$("ruleClass").value="cat";await loadModel();const img=$("img");
+ img.crossOrigin="anonymous";
+ img.src="https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Cat03.jpg/960px-Cat03.jpg";
+ await img.decode();show(img);sourceName="sample image";tracker.reset();loop(img)}
+ catch(e){msg("Sample failed to load: "+e.message)}};
 $("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;await loadModel();tracker.reset();
  const url=URL.createObjectURL(f);sourceName=f.name;
  if(f.type.startsWith("video/")){const v=$("video");v.src=url;v.loop=true;await v.play();show(v);loop(v)}
